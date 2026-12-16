@@ -126,12 +126,35 @@ button:focus-visible{outline:4px solid #70eeff;outline-offset:3px}
 #table[data-state="link"] .dots i{animation-duration:.8s}
 #table[data-state="offline"] #badge .icon:last-child{color:#ffc47a}
 /* Keep every square visible, even on a short landscape screen. */
-:root{--bar:clamp(52px,8.5vmin,78px);--reserve:calc(var(--bar) + clamp(12px,2vmin,22px))}
+:root{
+  --bar:clamp(52px,8.5vmin,78px);
+  --barGap:clamp(12px,2vmin,22px);
+  --verdictFont:min(clamp(30px,4.9vmin,46px),calc(var(--width)/7));
+  --verdictLine:calc(var(--verdictFont)*1.16);
+  --verdictGap:clamp(9px,1.4vmin,14px);
+}
+@media(max-height:430px){
+  :root{--verdictFont:26px;--verdictGap:7px}
+  #topbar.mate,#topbar.mate + #table{--bar:48px;--barGap:8px}
+}
+#confetti{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#table{z-index:1}
 #topbar{
   position:fixed;top:var(--safeY);left:50%;z-index:10;transform:translateX(-50%);
+  display:grid;justify-items:center;gap:var(--verdictGap);width:max-content
+}
+.resultRow{
   display:flex;align-items:center;justify-content:center;gap:calc(var(--bar)*.26);height:var(--bar)
 }
+#verdict{
+  font:800 var(--verdictFont)/var(--verdictLine) system-ui,-apple-system,"Segoe UI",sans-serif;
+  letter-spacing:-.015em;white-space:nowrap;color:#fff8e7;text-shadow:0 2px 3px #04231e;
+  -webkit-text-size-adjust:100%;text-size-adjust:100%
+}
+#verdict.won{color:#ffe197}
+#topbar.mate + #table{--extra:calc(var(--verdictGap) + var(--verdictLine))}
 #topbar:not([hidden]) + #table{
+  --reserve:calc(var(--bar) + var(--barGap) + var(--extra,0px));
   --panel:min(var(--size),calc(var(--height) - var(--reserve)));
   width:var(--panel);height:var(--panel);
   transform:translateY(max(0px,calc((var(--panel) - var(--height)) * .5 + var(--reserve))));

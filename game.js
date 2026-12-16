@@ -396,11 +396,84 @@ document.addEventListener('keydown',e => {
     buttons[i < 0 ? 0 : (i+buttons.length+(e.shiftKey ? -1 : 1)) % buttons.length].focus();
   }
 });
+const topbar = el('topbar'), verdict = el('verdict'), confetti = el('confetti');
+let burstFrame;
+function stopCelebration() {
+  if (confetti.hidden) return;
+  cancelAnimationFrame(burstFrame);
+  confetti.hidden = true;
+  confetti.width = confetti.height = 1;
+}
+
+// Paper flies behind the board. On phones, launch in the space above it.
+function celebrate() {
+  if (reduced.matches) return;
+  const ctx = confetti.getContext('2d');
+  if (!ctx) return;
+  confetti.hidden = false;
+  const w = confetti.clientWidth, h = confetti.clientHeight;
+  const scale = Math.min(devicePixelRatio, 2, 2000/Math.max(w,h));
+  confetti.width = Math.ceil(w*scale);
+  confetti.height = Math.ceil(h*scale);
+  ctx.scale(scale,scale);
+  const frame = table.getBoundingClientRect();
+  const narrow = frame.left < w*.12;
+  const origin = narrow ? frame.top - 3 : h*.74;
+  const size = Math.max(6,Math.min(12,Math.min(w,h)/65));
+  const colours = ['#ffd366','#fff2bc','#57e5a0','#63d8ff','#ff846f','#e7a1fa'];
+  const paper = [];
+  for (const side of [-1,1]) {
+    const count = Math.min(92,Math.max(32,Math.round(w/13)));
+    for (let i=0; i<count; i++) {
+      paper.push({
+        side, delay:Math.random()*.19, peak:.53+Math.random()*.35,
+        rise:origin*(.47+Math.random()*.63), reach:w*(.07+Math.random()*.38),
+        spin:5+Math.random()*12, angle:Math.random()*Math.PI,
+        length:size*(.7+Math.random()*.75), colour:colours[i%colours.length]
+      });
+    }
+  }
+  const start = performance.now();
+  function flight(now) {
+    const elapsed = (now-start)/1000;
+    if (elapsed >= 2.05 || reduced.matches) return stopCelebration();
+    ctx.clearRect(0,0,w,h);
+    ctx.globalAlpha = Math.min(1,(2.05-elapsed)*2.6);
+    for (const p of paper) {
+      const time = elapsed-p.delay;
+      if (time < 0) continue;
+      const phase = time/p.peak;
+      const y = origin - p.rise*phase*(2-phase);
+      const angle = p.angle+p.spin*time;
+      const distance = p.reach*(1-Math.exp(-2.3*time)) + size*Math.sin(angle*.52);
+      ctx.save();
+      ctx.translate(p.side < 0 ? distance : w-distance,y);
+      ctx.rotate(angle);
+      ctx.scale(1,.18+.82*Math.abs(Math.cos(angle*.87)));
+      ctx.fillStyle = p.colour;
+      ctx.fillRect(-p.length/2,-p.length*.27,p.length,p.length*.54);
+      ctx.restore();
+    }
+    // Keep the message and the rematch button clear throughout the burst.
+    const box = topbar.getBoundingClientRect();
+    ctx.clearRect(box.left-10,0,box.width+20,box.bottom+6);
+    burstFrame = requestAnimationFrame(flight);
+  }
+  burstFrame = requestAnimationFrame(flight);
+}
+
 rematch.addEventListener('click',() => game.requestRematch());
 function showHeader(t) {
   const over = t.round.outcome;
   const paused = t.ticket && t.state !== 'link' && (!t.online || t.slow);
-  el('topbar').hidden = !over && !paused;
+  const mate = over?.reason === 'mate';
+  const won = mate && over.winner === t.colour;
+  topbar.hidden = !over && !paused;
+  topbar.classList.toggle('mate',mate);
+  verdict.hidden = !mate;
+  verdict.classList.toggle('won',won);
+  verdict.textContent = mate ? (won ? 'You Win!' : colourName(over.winner)+' Wins!') : '';
+  if (!won) stopCelebration();
   el('paused').toggleAttribute('hidden',!paused);
   result.hidden = rematch.hidden = !over;
   if (!over) return;
@@ -439,10 +512,12 @@ function render(t,effect) {
   el('finding').setAttribute('href', t.state === 'missing' ? '#lock' :
     t.state === 'offline' ? '#off' : t.state === 'link' ? '#person' : '#search');
   showHeader(t);
+  // Only the live mating move celebrates. Votes and restored games redraw quietly.
+  if (fresh && effect === 'move' && r.outcome?.reason === 'mate' && r.outcome.winner === t.colour) celebrate();
   markBoard();
   const status = t.state === 'missing' ? 'Open this match in the original browser.' :
     t.state === 'link' ? 'Connecting to your opponent' :
-    r.outcome ? (r.outcome.winner ? colourName(r.outcome.winner)+' wins.' : 'Draw.')+
+    r.outcome ? (verdict.textContent || (r.outcome.winner ? colourName(r.outcome.winner)+' wins.' : 'Draw.'))+
       (t.asked ? ' Rematch requested.' : t.theyAsked ? ' Your opponent would like a rematch.' : '') :
     t.slow || t.state === 'offline' ? 'Reconnecting' :
     !t.online ? 'Looking for an opponent' :
@@ -452,5 +527,6 @@ function render(t,effect) {
 
 window.addEventListener('blur',returnDragged);
 window.addEventListener('resize',returnDragged);
+window.addEventListener('resize',stopCelebration);
 surface();
 new Table(render);
