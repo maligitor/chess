@@ -7,13 +7,13 @@
   <meta name="referrer" content="no-referrer">
   <title>Chess</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230c332a'/%3E%3Cpath fill='%23fff2cf' d='M21 83Q19 72 30 68Q42 45 35 36A19 19 0 1 1 65 36Q58 45 70 68Q81 72 79 83Z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=3">
   <script src="./chess.min.js" defer></script>
   <script src="./peerjs.min.js" defer></script>
   <script src="./endings.js" defer></script>
   <script src="./rules.js" defer></script>
-  <script src="./match.js" defer></script>
-  <script src="./game.js" defer></script>
+  <script src="./match.js?v=3" defer></script>
+  <script src="./game.js?v=3" defer></script>
 </head>
 <body>
   <!-- Drawings are defined in board units, so every piece stays crisp at any zoom. -->
@@ -100,21 +100,31 @@
       <symbol id="off" viewBox="0 0 48 48">
         <path d="M4 16 Q8 12 13 11 M21 9 Q34 8 44 16 M10 24 Q17 18 22 19 M31 20 Q35 21 38 24 M17 32 Q24 26 31 32 M24 39 V40 M5 5 L43 43"/>
       </symbol>
-      <symbol id="flag" viewBox="0 0 48 48">
-        <path d="M10 42 V7 Q18 3 26 8 Q33 12 41 8 V29 Q33 33 25 29 Q18 25 10 29" fill="none"/>
-      </symbol>
       <symbol id="tie" viewBox="0 0 48 48">
         <path d="M24 6 V41 M14 41 H34 M6 12 H42 M11 13 L3 29 Q11 37 19 29 L11 13 M4 29 H18 M37 13 L29 29 Q37 37 45 29 L37 13 M30 29 H44"/>
         <circle cx="24" cy="12" r="3.5" fill="currentColor"/>
       </symbol>
       <symbol id="ok" viewBox="0 0 48 48"><path d="M8 24 L19 35 L40 12" stroke-width="6"/></symbol>
-      <symbol id="cancel" viewBox="0 0 48 48"><path d="M11 11 L37 37 M37 11 L11 37" stroke-width="6"/></symbol>
+      <symbol id="refresh" viewBox="0 0 48 48">
+        <path d="M6.5 20 A18 18 0 0 1 39.6 15 L42 19 M42 7 V19 H30 M41.5 28 A18 18 0 0 1 8.4 33 L6 29 M6 41 V29 H18" stroke-width="5"/>
+      </symbol>
+      <symbol id="lock" viewBox="0 0 48 48">
+        <rect x="8" y="20" width="32" height="23" rx="5"/>
+        <path d="M14 20 V14 A10 10 0 0 1 34 14 V20 M24 29 V34"/>
+      </symbol>
       <symbol id="cup" viewBox="0 0 48 48">
         <path d="M13 9 H5 Q4 23 17 24 M35 9 H43 Q44 23 31 24 M24 32 V39 M15 43 H33"/>
         <path fill="currentColor" d="M13 5 H35 Q35 29 24 31 Q13 29 13 5"/>
       </symbol>
     </defs>
   </svg>
+  <div id="topbar" hidden>
+    <div id="result" hidden aria-hidden="true"></div>
+    <button id="rematch" type="button" aria-label="Request a rematch" aria-pressed="false" hidden>
+      <svg class="icon" aria-hidden="true"><use id="refreshMark" href="#refresh"/></svg>
+    </button>
+    <svg id="paused" class="icon" aria-hidden="true" hidden><use href="#off"/></svg>
+  </div>
   <main id="table" data-state="search" aria-label="Chess">
     <div class="frame">
       <canvas id="wood" aria-hidden="true"></canvas>
@@ -130,14 +140,9 @@
         <div class="dots"><i></i><i></i><i></i></div>
         <svg class="icon"><use id="finding" href="#search"/></svg>
       </div>
-      <div id="result" hidden aria-hidden="true"></div>
       <div id="shade" hidden>
         <div id="choice" role="group"></div>
       </div>
-    </div>
-    <div id="actions" hidden>
-      <button class="tool" id="draw" aria-label="Offer a draw"><svg class="icon"><use href="#tie"/></svg></button>
-      <button class="tool" id="give" aria-label="Resign"><svg class="icon"><use href="#flag"/></svg></button>
     </div>
     <span id="status" class="sr" role="status" aria-live="polite" aria-atomic="true"></span>
   </main>

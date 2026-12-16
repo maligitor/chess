@@ -15,9 +15,48 @@ const cells = Array.from({length:64}, (_, i) => {
   board.append(cell);
   return cell;
 });
-let game, selected, pointer, dialog, claiming = false;
+let game, selected, pointer, dialog;
 let lastRound, priorPly, lastFacing, focusBefore;
-let priorOffer = false, countFrame, preview, heldDrop;
+let preview, heldDrop;
+const rematch = el('rematch');
+
+// Browsers can require a real user gesture before allowing a notification.
+let audio, bell;
+function enableSound() {
+  try {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    if (!audio || audio.state === 'closed') {
+      audio = new Context();
+      const rate = audio.sampleRate;
+      bell = audio.createBuffer(1, Math.ceil(rate * .26), rate);
+      const samples = bell.getChannelData(0);
+      // A single soft bell strike with a short, click-free decay.
+      for (let i=0; i<samples.length; i++) {
+        const t = i / rate;
+        const fade = Math.min(1, t * 350, (samples.length-i) / (rate*.015));
+        samples[i] = fade * (.15 * Math.sin(5548*t) * Math.exp(-19*t) +
+          .042 * Math.sin(14580*t) * Math.exp(-36*t));
+      }
+    }
+    if (audio.state !== 'running') audio.resume().catch(()=>{});
+  } catch { /* The game also works on devices without sound. */ }
+}
+for (const event of ['pointerdown','pointerup','touchend','keydown','click']) {
+  window.addEventListener(event,enableSound,{capture:true,passive:true});
+}
+document.addEventListener('visibilitychange',() => {
+  if (!document.hidden && audio && audio.state !== 'running') enableSound();
+});
+function ding() {
+  if (audio?.state !== 'running' || !bell) return;
+  try {
+    const source = audio.createBufferSource();
+    source.buffer = bell;
+    source.connect(audio.destination);
+    source.start();
+  } catch {}
+}
 
 function coords(sq) {
   let x = sq.charCodeAt(0)-97, y = 8 - Number(sq[1]);
@@ -41,14 +80,16 @@ function shape(type,colour) {
 function icon(id) {
   return '<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>';
 }
-function moves() { return claiming ? game.round.claimMoves : game.round.legal; }
 function canUse() {
-  return game.online && game.state === 'play' && !game.pending && !game.slow && !dialog && game.colour === game.round.turn;
+  return game.online && game.state === 'play' && !game.slow && !dialog && game.colour === game.round.turn;
+}
+function maySelect() {
+  return canUse() || (!game.ticket && game.state !== 'missing');
 }
 function canPick(sq) {
-  return sq && pieceAt(sq)?.color === game.colour && (canUse() || !game.online);
+  return sq && pieceAt(sq)?.color === game.colour && maySelect();
 }
-function candidates(sq) { return moves().filter(m => m.from === selected && m.to === sq); }
+function candidates(sq) { return game.round.legal.filter(m => m.from === selected && m.to === sq); }
 
 // The board texture never moves relative to the squares. Draw it only on load.
 // Long fibres, a little grain and mitred corners keep the wood understated.
@@ -175,14 +216,14 @@ function drawPaths(options) {
 
 function markBoard() {
   const r = game.round;
-  const options = new Map(moves().filter(m => m.from === selected).map(m => [m.to,m]));
+  const options = new Map(game.round.legal.filter(m => m.from === selected).map(m => [m.to,m]));
   for (const [i,cell] of cells.entries()) {
     const sq = sideOf(game.colour === 'w' ? i : 63-i);
     cell.dataset.sq = sq;
     const p = pieceAt(sq);
     const m = options.get(sq);
     const states = ['cell'];
-    if (p?.color === game.colour && (canUse() || !game.online)) states.push('own');
+    if (p?.color === game.colour && maySelect()) states.push('own');
     if (r.last && (sq === r.last.to || sq === r.last.from)) states.push('last');
     if (sq === r.check) states.push('check');
     if (sq === selected) states.push('selected');
@@ -197,7 +238,7 @@ function markBoard() {
   army.querySelector('.lift')?.classList.remove('lift');
   if (selected) figureAt(selected)?.classList.add('lift');
   drawPaths(options);
-  badge.hidden = (game.online && !game.slow) || (!game.online && !!selected);
+  badge.hidden = (!!game.ticket && game.state !== 'link') || !!selected;
 }
 
 function pick(sq) {
@@ -218,11 +259,9 @@ function returnDragged() {
 }
 function playMove(move, dropped = false) {
   if (!canUse()) return;
-  const kind = claiming ? 'claim' : 'move';
-  if (dropped && kind === 'move') heldDrop = move.lan;
-  claiming = false;
+  if (dropped) heldDrop = move.lan;
   pick(null);
-  if (!game.submit(kind, move.lan)) {
+  if (!game.submit('move', move.lan)) {
     heldDrop = null;
     markBoard();
   }
@@ -312,24 +351,21 @@ function closeChoice() {
   dialog = null;
   shade.hidden = true;
   board.inert = false;
-  el('actions').inert = false;
   if (focusBefore && document.contains(focusBefore) && focusBefore !== document.body) {
     focusBefore.focus({preventScroll:true});
   }
   choice.replaceChildren();
 }
-function openChoice(kind, options, symbol) {
+function openChoice(kind, options) {
   closeChoice();
   returnDragged();
   focusBefore = document.activeElement;
   dialog = kind;
   board.inert = true;
-  el('actions').inert = true;
   choice.setAttribute('aria-label',kind);
-  if (symbol) choice.innerHTML = icon(symbol);
   for (const item of options) {
     const node = document.createElement('button');
-    node.className = 'option '+(item.cls || '');
+    node.className = 'option';
     node.setAttribute('aria-label',item.name);
     node.innerHTML = item.html;
     node.addEventListener('click', () => {
@@ -341,21 +377,17 @@ function openChoice(kind, options, symbol) {
   shade.hidden = false;
   if (focusBefore?.matches(':focus-visible')) choice.querySelector('button').focus({preventScroll:true});
 }
-function confirmChoice(kind, symbol, onYes, onNo = () => {}) {
-  openChoice(kind,[
-    {name:'Cancel',cls:'cancel',html:icon('cancel'),action:onNo},
-    {name:kind,cls:'confirm',html:icon('ok'),action:onYes}
-  ],symbol);
-}
-function cancelChoice() {
-  if (dialog === 'Accept draw') choice.querySelector('.cancel').click();
-  else closeChoice();
-}
-shade.addEventListener('click', e => { if (e.target === shade) cancelChoice(); });
+// A tap on the last rank may synthesize a click after the promotion panel opens.
+shade.addEventListener('pointerdown', e => {
+  if (e.target === shade && e.isPrimary && e.button === 0) {
+    e.preventDefault();
+    closeChoice();
+  }
+});
 document.addEventListener('keydown',e => {
   if (e.key === 'Escape') {
-    if (dialog) cancelChoice();
-    else { claiming = false; returnDragged(); pick(null); tools(); }
+    if (dialog) closeChoice();
+    else { returnDragged(); pick(null); }
   }
   if (e.key === 'Tab' && dialog) {
     const buttons = [...choice.querySelectorAll('button')];
@@ -364,129 +396,61 @@ document.addEventListener('keydown',e => {
     buttons[i < 0 ? 0 : (i+buttons.length+(e.shiftKey ? -1 : 1)) % buttons.length].focus();
   }
 });
-function mayClaim() {
-  return game.round.turn === game.colour && (game.round.claimNow || game.round.claimMoves.length > 0);
-}
-function tools() {
-  const r = game.round;
-  el('actions').hidden = !game.online || !!r.outcome || game.slow;
-  const draw = el('draw');
-  draw.disabled = !!game.pending || (!mayClaim() && (r.ply < 2 || !!r.offer || r.lastOffer === r.ply));
-  draw.classList.toggle('can-claim',mayClaim());
-  draw.classList.toggle('on',claiming);
-  draw.setAttribute('aria-label',claiming ? 'Cancel draw claim' : mayClaim() ? 'Claim draw' : 'Offer a draw');
-  el('give').disabled = !!game.pending;
-}
-el('give').addEventListener('click', () => {
-  if (!dialog && game.online) confirmChoice('Resign','flag',()=>game.submit('resign'));
-});
-el('draw').addEventListener('click', () => {
-  if (dialog || !game.online) return;
-  if (claiming) {
-    claiming = false;
-    pick(null);
-    tools();
-  } else if (mayClaim()) {
-    if (game.round.claimNow) confirmChoice('Claim draw','tie',()=>game.submit('claim'));
-    else {
-      claiming = true;
-      const first = game.round.claimMoves[0];
-      pick(first.from);
-      tools();
-    }
-  } else confirmChoice('Offer a draw','tie',()=>game.submit('offer'));
-});
-// Find an empty spot close to centre, giving priority to the kings and last move.
-function positionResult() {
-  if (result.hidden || !game.round.outcome) return;
-  const unit = board.getBoundingClientRect().width / 8;
-  const w = result.offsetWidth / (unit*2), h = result.offsetHeight / (unit*2);
-  const obstacles = game.round.pieces.map(p => {
-    const [x,y] = coords(p.square);
-    return {x:x+.5, y:y+.5, cost:p.type==='k' ? 1000 : p.square===game.round.last?.to ? 100 : 10};
-  });
-  let best = Infinity, bx = 4, by = 4;
-  for (let cy=.5;cy<=7.5;cy+=.5) for (let cx=.5;cx<=7.5;cx+=.5) {
-    if (Math.min(cx,8-cx) < w+.1 || Math.min(cy,8-cy) < h+.1) continue;
-    let cost = (cx-4)**2 + (cy-4)**2;
-    for (const p of obstacles) {
-      if (Math.abs(cx-p.x) < w+.43 && Math.abs(cy-p.y) < h+.48) cost += p.cost;
-    }
-    if (cost < best) { best = cost; bx = cx; by = cy; }
-  }
-  result.style.left = (3.25+bx*93.5/8)+'%';
-  result.style.top = (3.25+by*93.5/8)+'%';
-}
-function outcome() {
-  const r = game.round;
-  const colour = r.outcome.winner;
-  result.innerHTML = (colour ?
+rematch.addEventListener('click',() => game.requestRematch());
+function showHeader(t) {
+  const over = t.round.outcome;
+  const paused = t.ticket && t.state !== 'link' && (!t.online || t.slow);
+  el('topbar').hidden = !over && !paused;
+  el('paused').toggleAttribute('hidden',!paused);
+  result.hidden = rematch.hidden = !over;
+  if (!over) return;
+  const colour = over.winner;
+  result.innerHTML = colour ?
     '<div class="medal '+(colour === 'w'?'light':'')+'">'+shape('k',colour)+'</div>'+icon('cup') :
-    icon('tie')) +
-    '<svg class="ring" viewBox="0 0 48 48" fill="none" stroke-width="5">'+
-    '<circle cx="24" cy="24" r="20" stroke="#ffffff35"/>'+
-    '<circle id="remaining" cx="24" cy="24" r="20" pathLength="100" stroke="#fff7d8" stroke-linecap="round" stroke-dasharray="100"/></svg>';
-  result.hidden = false;
-  positionResult();
-  const ring = el('remaining');
-  const tick = () => {
-    const n = Math.min(100,Math.max(0,(game.deadline-Date.now())/100));
-    ring.setAttribute('stroke-dashoffset',String(100-n));
-    if (n > 0) countFrame = requestAnimationFrame(tick);
-  };
-  tick();
+    icon('tie');
+  rematch.disabled = t.asked;
+  rematch.classList.toggle('invited',t.theyAsked);
+  rematch.setAttribute('aria-pressed',String(t.asked));
+  rematch.setAttribute('aria-label',t.asked ? 'Waiting for the other player' :
+    t.theyAsked ? 'Accept rematch' : 'Request a rematch');
+  el('refreshMark').setAttribute('href',t.asked ? '#ok' : '#refresh');
 }
 function render(t,effect) {
   game = t;
   const r = t.round;
+  if (effect === 'remote') ding();
   const fresh = r !== lastRound || priorPly !== r.ply || lastFacing !== t.colour;
-  if (fresh || r.outcome || t.slow || effect === 'reject') {
+  if (fresh || r.outcome || t.slow) {
     closeChoice();
     returnDragged();
     selected = null;
-    claiming = false;
     clearTimeout(preview);
   }
-  if (fresh || effect === 'reject' || r.outcome) {
-    drawArmy(fresh && lastRound === r && effect === 'move' ? r.last : null);
+  if (fresh || r.outcome) {
+    drawArmy(fresh && lastRound === r && (effect === 'move' || effect === 'remote') ? r.last : null);
     heldDrop = null;
-  }
-  // Keep a dropped piece where the player put it while its move is acknowledged.
-  if (t.pending?.kind === 'move') {
-    const from = t.pending.move.slice(0,2), to = t.pending.move.slice(2,4);
-    const node = figureAt(from);
-    if (node && heldDrop) {
-      const [x,y] = coords(to);
-      Object.assign(node.style,{left:x*12.5+'%',top:y*12.5+'%',zIndex:3});
-      const taken = figureAt(to);
-      if (taken) taken.hidden = true;
-    }
   }
   lastRound = r;
   priorPly = r.ply;
   lastFacing = t.colour;
-  table.dataset.state = t.slow ? 'offline' : t.state;
-  if (t.online) table.dataset.turn = t.colour === r.turn ? 'me' : 'them';
+  table.dataset.state = r.outcome ? 'over' : t.slow && t.state !== 'link' ? 'offline' : t.state;
+  if (t.online && !t.slow) table.dataset.turn = t.colour === r.turn ? 'me' : 'them';
   else delete table.dataset.turn;
-  el('finding').setAttribute('href', t.slow || t.state === 'offline' ? '#off' : t.state === 'link' ? '#person' : '#search');
-  cancelAnimationFrame(countFrame);
-  result.hidden = true;
-  if (r.outcome) outcome();
-  const offer = r.offer === other(t.colour) && !t.slow;
-  if (offer && !priorOffer) {
-    confirmChoice('Accept draw','tie',()=>t.submit('accept'),()=>t.submit('decline'));
-  }
-  priorOffer = offer;
-  tools();
+  el('finding').setAttribute('href', t.state === 'missing' ? '#lock' :
+    t.state === 'offline' ? '#off' : t.state === 'link' ? '#person' : '#search');
+  showHeader(t);
   markBoard();
-  const status = t.slow || t.state === 'offline' ? 'Reconnecting' :
+  const status = t.state === 'missing' ? 'Open this match in the original browser.' :
+    t.state === 'link' ? 'Connecting to your opponent' :
+    r.outcome ? (r.outcome.winner ? colourName(r.outcome.winner)+' wins.' : 'Draw.')+
+      (t.asked ? ' Rematch requested.' : t.theyAsked ? ' Your opponent would like a rematch.' : '') :
+    t.slow || t.state === 'offline' ? 'Reconnecting' :
     !t.online ? 'Looking for an opponent' :
-    r.outcome ? (r.outcome.winner ? colourName(r.outcome.winner)+' wins' : 'Draw')+'. Rematch in ten seconds.' :
     'You play '+colourName(t.colour)+'. '+colourName(r.turn)+' to move.'+(r.check ? ' Check.' : '');
   el('status').setAttribute('aria-label',status);
 }
 
 window.addEventListener('blur',returnDragged);
-window.addEventListener('resize',() => { returnDragged(); positionResult(); });
+window.addEventListener('resize',returnDragged);
 surface();
 new Table(render);
