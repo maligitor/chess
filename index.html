@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c2925">
+  <meta name="referrer" content="no-referrer">
+  <title>Chess</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230c332a'/%3E%3Cpath fill='%23fff2cf' d='M21 83Q19 72 30 68Q42 45 35 36A19 19 0 1 1 65 36Q58 45 70 68Q81 72 79 83Z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./chess.min.js" defer></script>
+  <script src="./peerjs.min.js" defer></script>
+  <script src="./endings.js" defer></script>
+  <script src="./rules.js" defer></script>
+  <script src="./match.js" defer></script>
+  <script src="./game.js" defer></script>
+</head>
+<body>
+  <!-- Drawings are defined in board units, so every piece stays crisp at any zoom. -->
+  <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+    <defs>
+      <linearGradient id="ivory" x1="0" y1="0" x2="1" y2=".25">
+        <stop stop-color="#f5e3bc"/><stop offset=".23" stop-color="#fffdf1"/>
+        <stop offset=".57" stop-color="#fff9e7"/><stop offset=".85" stop-color="#f4e0bc"/>
+        <stop offset="1" stop-color="#d9bd8c"/>
+      </linearGradient>
+      <linearGradient id="ebony" x1="0" y1=".06" x2="1" y2=".24">
+        <stop stop-color="#202328"/><stop offset=".22" stop-color="#40454a"/>
+        <stop offset=".48" stop-color="#24272c"/><stop offset=".85" stop-color="#101218"/>
+        <stop offset="1" stop-color="#191a21"/>
+      </linearGradient>
+      <g id="foot">
+        <path d="M21 76 Q50 70 79 76 Q86 78 86 88 Q86 92 81 92 H19 Q14 92 14 88 Q14 78 21 76Z"/>
+        <path class="shine" d="M22 81 Q48 77 77 81"/>
+      </g>
+      <g id="neck">
+        <path d="M35 48 Q38 62 24 69 Q19 72 21 77 Q50 72 79 77 Q81 72 76 69 Q62 62 65 48Z"/>
+        <path class="shine" d="M40 56 Q40 63 33 68"/>
+        <path d="M32 43 H68 Q73 43 73 48 Q73 53 68 53 H32 Q27 53 27 48 Q27 43 32 43Z"/>
+      </g>
+      <g id="p">
+        <path d="M40 49 Q42 61 30 69 Q25 72 25 78 H75 Q75 72 70 69 Q58 61 60 49Z"/>
+        <path d="M35 44 A19 19 0 1 1 65 44 Q72 45 72 50 Q72 54 66 54 H34 Q28 54 28 50 Q28 45 35 44Z"/>
+        <path class="shine" d="M38 30 Q39 22 48 20 M33 49 H63"/>
+        <path d="M26 76 Q50 72 74 76 Q81 78 81 88 Q81 92 76 92 H24 Q19 92 19 88 Q19 78 26 76Z"/>
+        <path class="shine" d="M27 82 Q49 78 71 82"/>
+      </g>
+      <g id="r">
+        <path d="M29 37 H71 L74 69 H26Z"/>
+        <path class="shine" d="M35 45 L34 61"/>
+        <path d="M17 14 H31 V26 H42 V14 H58 V26 H69 V14 H83 V32 L72 41 H28 L17 32Z"/>
+        <path class="line" d="M22 33 H78"/>
+        <path d="M26 67 H74 L80 73 V78 H20 V73Z"/>
+        <use href="#foot"/>
+      </g>
+      <g id="n">
+        <path d="M22 77 C21 66 33 61 40 54 Q46 48 46 42 L31 49 Q27 56 19 54 L11 47 Q8 43 12 39 L27 24 Q28 20 34 17 L32 7 Q43 9 49 15 Q66 14 76 30 Q86 46 82 77Z"/>
+        <path class="line mane" d="M49 16 Q71 26 68 58 Q67 67 73 75"/>
+        <path class="shine" d="M52 23 Q65 34 62 52 M25 35 L32 28 M32 70 Q50 59 52 46"/>
+        <path class="detail" d="M32 28 Q36 25 41 26 L37 32 Q32 33 32 28Z"/>
+        <circle class="detail" cx="19" cy="42" r="2.6"/>
+        <path class="line" d="M17 51 L24 47 M73 29 L68 32 M79 40 L72 42 M81 51 L74 53 M81 62 L74 63"/>
+        <use href="#foot"/>
+      </g>
+      <g id="b">
+        <path d="M40 47 Q44 63 21 70 Q16 72 17 78 H83 Q84 72 79 70 Q56 63 60 47Z"/>
+        <path class="shine" d="M45 58 Q43 65 34 69"/>
+        <path d="M31 46 Q23 31 47 13 L50 10 L54 14 L59 19 L46 34 L51 38 L64 24 Q79 44 62 51 H38Z"/>
+        <circle cx="50" cy="12" r="6"/>
+        <path d="M33 46 Q50 42 67 46 Q73 47 72 52 Q71 56 66 56 H34 Q29 56 28 52 Q27 47 33 46Z"/>
+        <path class="shine" d="M35 38 Q35 33 42 26 M34 51 H57"/>
+        <use href="#foot"/>
+      </g>
+      <g id="q">
+        <use href="#neck"/>
+        <path d="M30 45 L15 24 L34 34 L31 17 L45 31 L50 11 L55 31 L69 17 L66 34 L85 24 L70 45 Q50 39 30 45Z"/>
+        <circle cx="14" cy="23" r="5.2"/><circle cx="31" cy="15" r="5.2"/>
+        <circle cx="50" cy="10" r="5.4"/><circle cx="69" cy="15" r="5.2"/><circle cx="86" cy="23" r="5.2"/>
+        <path class="shine" d="M34 48 Q48 46 62 48"/>
+        <use href="#foot"/>
+      </g>
+      <g id="k">
+        <use href="#neck"/>
+        <path d="M45 5 H55 V13 H64 V22 H55 V33 H45 V22 H36 V13 H45Z"/>
+        <path d="M30 47 C5 31 26 16 42 30 Q47 34 50 41 Q53 34 58 30 C74 16 95 31 70 47 Q50 42 30 47Z"/>
+        <path class="shine" d="M28 36 Q25 29 35 32 M34 49 Q48 47 61 49"/>
+        <use href="#foot"/>
+      </g>
+
+      <!-- Interface icons. No font or emoji is used for any piece or control. -->
+      <symbol id="person" viewBox="0 0 48 48">
+        <circle cx="24" cy="15" r="9" fill="currentColor"/>
+        <path fill="currentColor" d="M7 39 Q7 27 24 27 Q41 27 41 39 Q41 42 38 42 H10 Q7 42 7 39"/>
+      </symbol>
+      <symbol id="search" viewBox="0 0 48 48">
+        <g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round">
+          <circle cx="20.5" cy="20.5" r="15"/><path d="M32 32 L43 43"/>
+        </g>
+      </symbol>
+      <symbol id="off" viewBox="0 0 48 48">
+        <path d="M4 16 Q8 12 13 11 M21 9 Q34 8 44 16 M10 24 Q17 18 22 19 M31 20 Q35 21 38 24 M17 32 Q24 26 31 32 M24 39 V40 M5 5 L43 43"/>
+      </symbol>
+      <symbol id="flag" viewBox="0 0 48 48">
+        <path d="M10 42 V7 Q18 3 26 8 Q33 12 41 8 V29 Q33 33 25 29 Q18 25 10 29" fill="none"/>
+      </symbol>
+      <symbol id="tie" viewBox="0 0 48 48">
+        <path d="M24 6 V41 M14 41 H34 M6 12 H42 M11 13 L3 29 Q11 37 19 29 L11 13 M4 29 H18 M37 13 L29 29 Q37 37 45 29 L37 13 M30 29 H44"/>
+        <circle cx="24" cy="12" r="3.5" fill="currentColor"/>
+      </symbol>
+      <symbol id="ok" viewBox="0 0 48 48"><path d="M8 24 L19 35 L40 12" stroke-width="6"/></symbol>
+      <symbol id="cancel" viewBox="0 0 48 48"><path d="M11 11 L37 37 M37 11 L11 37" stroke-width="6"/></symbol>
+      <symbol id="cup" viewBox="0 0 48 48">
+        <path d="M13 9 H5 Q4 23 17 24 M35 9 H43 Q44 23 31 24 M24 32 V39 M15 43 H33"/>
+        <path fill="currentColor" d="M13 5 H35 Q35 29 24 31 Q13 29 13 5"/>
+      </symbol>
+    </defs>
+  </svg>
+  <main id="table" data-state="search" aria-label="Chess">
+    <div class="frame">
+      <canvas id="wood" aria-hidden="true"></canvas>
+      <i class="pin nw"></i><i class="pin ne"></i><i class="pin sw"></i><i class="pin se"></i>
+      <i class="lamp top"></i><i class="lamp bottom"></i>
+      <div class="inset">
+        <div id="board" role="group" aria-label="Chessboard"></div>
+        <svg id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
+        <div id="army" aria-hidden="true"></div>
+      </div>
+      <div id="badge" aria-hidden="true">
+        <svg class="icon"><use href="#person"/></svg>
+        <div class="dots"><i></i><i></i><i></i></div>
+        <svg class="icon"><use id="finding" href="#search"/></svg>
+      </div>
+      <div id="result" hidden aria-hidden="true"></div>
+      <div id="shade" hidden>
+        <div id="choice" role="group"></div>
+      </div>
+    </div>
+    <div id="actions" hidden>
+      <button class="tool" id="draw" aria-label="Offer a draw"><svg class="icon"><use href="#tie"/></svg></button>
+      <button class="tool" id="give" aria-label="Resign"><svg class="icon"><use href="#flag"/></svg></button>
+    </div>
+    <span id="status" class="sr" role="status" aria-live="polite" aria-atomic="true"></span>
+  </main>
+</body>
+</html>
