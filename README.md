@@ -1,2 +1,2 @@
-chess is fun
+website: 
 Maligitor.github.io/chess
